@@ -1,0 +1,13 @@
+syntax = "proto3";
+
+package fab;
+
+message Reading {
+  string device_id    = 1;
+}
+
+message Empty {}
+
+service Fab {
+  rpc StreamReadings(Empty)          returns (stream Reading);
+}

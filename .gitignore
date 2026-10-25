@@ -1,0 +1,10 @@
+build/
+simulation/.proto-gen
+*.o
+*.a
+*.so
+.cache/
+.conan2/
+.idea/
+.venv/
+CMakeUserPresets.json

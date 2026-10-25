@@ -1,0 +1,46 @@
+Educational Use Only License
+
+Copyright (c) 2026 Daniel Müller. All rights reserved.
+
+In this license, "the copyright holder" means Daniel Müller.
+
+1. Permitted use
+
+   You may download, read, compile, run and modify this software (the
+   "Software") for your own personal learning and for teaching and study in
+   an educational setting. You may make the copies and modifications that are
+   necessary for this purpose.
+
+2. Prohibited use
+
+   Without prior written permission of the copyright holder, you may not:
+
+   a) distribute, publish, sublicense, sell, rent or otherwise make the
+      Software, or any modified version or part of it, available to third
+      parties, in source or binary form;
+
+   b) use the Software, or any part of it, for any commercial, proprietary or
+      production purpose, or incorporate it into any proprietary product or
+      service;
+
+   c) remove or alter this license or the copyright notice.
+
+3. Third-party components
+
+   The Software depends on third-party libraries (for example gRPC, protobuf,
+   yaml-cpp, GoogleTest and others). These are not part of this license and
+   remain under their own licenses.
+
+4. No warranty
+
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+   COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+   WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF
+   OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+   SOFTWARE.
+
+5. Termination
+
+   This license ends automatically if you violate any of its terms.
