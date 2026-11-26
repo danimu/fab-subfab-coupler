@@ -1,0 +1,3 @@
+add_executable(link_subfab_test abatement_status_test.cpp)
+target_link_libraries(link_subfab_test PRIVATE link_subfab GTest::gtest_main main)
+gtest_discover_tests(link_subfab_test)

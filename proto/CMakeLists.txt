@@ -1,4 +1,4 @@
-add_library(fab_proto STATIC fab/fab.proto)
+add_library(fab_proto STATIC fab_eda.proto)
 target_link_libraries(fab_proto PUBLIC gRPC::grpc++ protobuf::libprotobuf)
 target_include_directories(fab_proto PUBLIC ${CMAKE_CURRENT_BINARY_DIR})
 

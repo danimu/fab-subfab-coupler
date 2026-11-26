@@ -1,0 +1,44 @@
+# Abatement unit simulator, demo timings (whole seconds). Run: python3 simulation/subfab.py config/subfab_sim_demo.yaml
+# Unit suffixes are part of the key names (_s, _ms, _slm, _lpm, _c). Every key is required.
+network:
+  host: 127.0.0.1
+  modbus_port: 5020          # 502 is the standard port (needs root)
+  control_port: 7020         # JSON-lines control plane
+
+unit:
+  id: 1
+  boot: STARTING             # STOP | STARTING | FULL
+  default_level: FULL
+  levels_enabled: [SLEEP1, SLEEP2]
+
+scan:
+  period_s: 0.1
+  overrun_s: 0.5
+  overrun_trip: false
+
+watchdog_timeout_s: 3.0
+time_scale: 1.0              # divides every process duration, never protocol timings
+
+durations_s:
+  start: 3.0
+  stop: 2.0
+  ramp_down: {FULL_SLEEP1: 2.0, FULL_SLEEP2: 3.0, SLEEP1_SLEEP2: 2.0}
+  wake: {SLEEP1_FULL: 2.0, SLEEP2_FULL: 4.0, SLEEP2_SLEEP1: 3.0}
+
+levels:
+  FULL:   {fuel_slm: 18.0, o2_slm: 36.0, n2_slm: 20.0, water_lpm: 10.0, burner_c: 850.0}
+  SLEEP1: {fuel_slm: 8.0,  o2_slm: 16.0, n2_slm: 20.0, water_lpm: 6.0,  burner_c: 650.0}
+  SLEEP2: {fuel_slm: 2.0,  o2_slm: 4.0,  n2_slm: 10.0, water_lpm: 0.0,  burner_c: 300.0}
+  STOP:   {fuel_slm: 0.0,  o2_slm: 0.0,  n2_slm: 0.0,  water_lpm: 0.0,  burner_c: 25.0}
+
+interlock:                   # link C: ready level to the fab simulator
+  enabled: false
+  target_host: 127.0.0.1
+  target_port: 7021
+  chambers: [PM1, PM2]
+  period_s: 0.1
+
+log:
+  level: info               # error | warning | info | debug
+  file: ""                  # empty = console only
+  verbose_requests: false    # log every Modbus request, not only exceptions and non-heartbeat writes

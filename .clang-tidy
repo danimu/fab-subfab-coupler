@@ -1,0 +1,35 @@
+# run by hand: $ run-clang-tidy-18 -p build/Release -quiet '(src|tests)/.*\.cpp$'
+Checks: '-*,readability-identifier-naming,readability-identifier-length'
+HeaderFilterRegex: '.*/src/.*|.*/tests/.*'
+WarningsAsErrors: 'readability-identifier-naming,readability-identifier-length'
+CheckOptions:
+  - { key: readability-identifier-naming.NamespaceCase,            value: lower_case }
+  - { key: readability-identifier-naming.ClassCase,                value: CamelCase }
+  - { key: readability-identifier-naming.StructCase,               value: CamelCase }
+  - { key: readability-identifier-naming.UnionCase,                value: CamelCase }
+  - { key: readability-identifier-naming.EnumCase,                 value: CamelCase }
+  - { key: readability-identifier-naming.EnumConstantCase,         value: CamelCase }
+  - { key: readability-identifier-naming.TypeAliasCase,            value: CamelCase }
+  - { key: readability-identifier-naming.TypedefCase,              value: CamelCase }
+  - { key: readability-identifier-naming.TemplateParameterCase,    value: CamelCase }
+  - { key: readability-identifier-naming.FunctionCase,             value: camelBack }
+  - { key: readability-identifier-naming.MethodCase,               value: camelBack }
+  - { key: readability-identifier-naming.VariableCase,             value: camelBack }
+  - { key: readability-identifier-naming.ParameterCase,            value: camelBack }
+  - { key: readability-identifier-naming.GlobalConstantCase,       value: CamelCase }
+  - { key: readability-identifier-naming.GlobalConstantPrefix,     value: '' }
+  - { key: readability-identifier-naming.ConstexprVariableCase,    value: CamelCase }
+  - { key: readability-identifier-naming.StaticConstantCase,       value: CamelCase }
+  - { key: readability-identifier-naming.ClassMemberCase,          value: camelBack }
+  - { key: readability-identifier-naming.ClassMemberSuffix,        value: _ }
+  - { key: readability-identifier-naming.PrivateMemberCase,        value: camelBack }
+  - { key: readability-identifier-naming.PrivateMemberSuffix,      value: _ }
+  - { key: readability-identifier-naming.ProtectedMemberCase,      value: camelBack }
+  - { key: readability-identifier-naming.ProtectedMemberSuffix,    value: _ }
+  - { key: readability-identifier-naming.PublicMemberCase,         value: camelBack }
+  - { key: readability-identifier-naming.ConstantParameterCase,    value: camelBack }
+  # no one-character names (a loop counter such as `i` is the only exception)
+  - { key: readability-identifier-length.MinimumVariableNameLength,    value: 2 }
+  - { key: readability-identifier-length.MinimumParameterNameLength,   value: 2 }
+  - { key: readability-identifier-length.MinimumLoopCounterNameLength, value: 1 }
+  - { key: readability-identifier-length.IgnoredVariableNames,         value: '^$' }

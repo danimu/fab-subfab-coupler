@@ -1,0 +1,140 @@
+
+syntax = "proto3";
+
+package fab.eda.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// ------------------------------------------------------------------ common types
+message Value {                       // one typed parameter value
+  oneof kind {
+    string    text = 1;
+    uint64    uint = 2;
+    double    real = 3;
+    bool      flag = 4;
+    ValueList list = 5;               // e.g. JobQueue: list of (job, sequence recipe, wafers)
+  }
+}
+message ValueList { repeated Value items = 1; }
+
+message ParameterRef { string source = 1; string name = 2; }  // source = node path, e.g. "Tool/PM1"
+message EventRef     { string source = 1; string event = 2; }
+
+//
+// ------------------------------------------------------------------ E132: sessions
+service SessionManager {
+  rpc EstablishSession(EstablishSessionRequest) returns (EstablishSessionResponse);
+  rpc SessionPing(SessionRequest) returns (SessionPingResponse);
+  rpc CloseSession(SessionRequest) returns (CloseSessionResponse);
+}
+message EstablishSessionRequest  { string client_id = 1; string credential = 2; }
+message EstablishSessionResponse { string session_id = 1; }
+message SessionRequest           { string session_id = 1; }
+message SessionPingResponse      { google.protobuf.Timestamp equipment_time = 1; }
+message CloseSessionResponse     {}
+
+//
+// ------------------------------------------------------------------ E125: metadata
+service EquipmentMetadataManager {
+  rpc GetEquipmentStructure(SessionRequest) returns (GetEquipmentStructureResponse);
+  rpc GetEquipmentNodeDescriptions(GetEquipmentNodeDescriptionsRequest)
+      returns (GetEquipmentNodeDescriptionsResponse);
+}
+message EquipmentNode {               // E120 tree: Tool > JobManager, PM1 > MFC1, PM2 > MFC1
+  string name = 1;
+  string type = 2;                    // E120 class: Equipment, Module, IODevice, ...
+  repeated EquipmentNode children = 3;
+}
+message GetEquipmentStructureResponse { EquipmentNode root = 1; }
+
+message GetEquipmentNodeDescriptionsRequest {
+  string session_id = 1;
+  repeated string node_paths = 2;     // e.g. "Tool/PM2"
+}
+message ParameterDescription { string name = 1; string type = 2; string unit = 3; }
+message EventDescription     { string name = 1; repeated string data_parameters = 2; }
+message NodeDescription {
+  string path = 1;
+  repeated ParameterDescription parameters = 2;
+  repeated EventDescription events = 3;
+  repeated string state_machines = 4; // e.g. "E157", "E116"
+}
+message GetEquipmentNodeDescriptionsResponse { repeated NodeDescription nodes = 1; }
+
+//
+// ------------------------------------------------------------------ E134: data collection
+service DataCollectionManager {
+  rpc DefinePlan(DefinePlanRequest) returns (DefinePlanResponse);
+  rpc ActivatePlan(PlanRequest) returns (PlanResponse);
+  rpc DeactivatePlan(PlanRequest) returns (PlanResponse);
+  rpc DeletePlan(PlanRequest) returns (PlanResponse);
+  rpc GetActivePlanIds(SessionRequest) returns (GetActivePlanIdsResponse);
+  rpc GetParameterValues(GetParameterValuesRequest) returns (GetParameterValuesResponse);
+  rpc GetCurrentDateTime(SessionRequest) returns (GetCurrentDateTimeResponse);
+}
+message EventRequest {
+  string id = 1;
+  string source = 2;
+  string event = 3;
+  repeated string parameters = 4;
+}
+message TraceRequest {
+  string id = 1;
+  repeated ParameterRef parameters = 2;
+  double interval_s = 3;
+  EventRef start = 4;
+  EventRef stop = 5;
+}
+message DataCollectionPlan {
+  string id = 1;
+  repeated EventRequest event_requests = 2;
+  repeated TraceRequest trace_requests = 3;
+  double buffer_interval_s = 4;
+}
+message DefinePlanRequest  { string session_id = 1; DataCollectionPlan plan = 2; }
+message RequestError       { string request_id = 1; string reason = 2; }
+message DefinePlanResponse { bool accepted = 1; repeated RequestError errors = 2; }
+message PlanRequest        { string session_id = 1; string plan_id = 2; }
+message PlanResponse       { bool ok = 1; string error = 2; }
+message GetActivePlanIdsResponse { repeated string plan_ids = 1; }
+
+message GetParameterValuesRequest { string session_id = 1; repeated ParameterRef parameters = 2; }
+message ParameterValue { ParameterRef parameter = 1; Value value = 2; bool valid = 3; }
+message GetParameterValuesResponse {
+  google.protobuf.Timestamp time = 1;
+  repeated ParameterValue values = 2;
+}
+message GetCurrentDateTimeResponse { google.protobuf.Timestamp time = 1; }
+
+//
+// ------------------------------------------------------------------ data delivery
+// Replaces the client-hosted web service of Freeze 2 (NewData, PerformanceWarning, DCPDeactivation).
+service DcpConsumer {
+  rpc Subscribe(SessionRequest) returns (stream ConsumerMessage);
+}
+message ConsumerMessage {
+  oneof body {
+    NewData            new_data = 1;
+    StreamPing         ping = 2;
+    PerformanceWarning performance_warning = 3;
+    DcpDeactivation    dcp_deactivation = 4;
+  }
+}
+message NewData {
+  string plan_id = 1;
+  google.protobuf.Timestamp report_time = 2;
+  uint64 seq = 3;
+  repeated EventReport event_reports = 4;
+  repeated TraceReport trace_reports = 5;
+}
+message EventReport {
+  string request_id = 1;
+  string source = 2;
+  string event = 3;
+  repeated Value values = 4;
+}
+message TraceReport  { string request_id = 1; repeated TraceSample samples = 2; }
+message TraceSample  { google.protobuf.Timestamp collection_time = 1; repeated Value values = 2; }
+message StreamPing   { google.protobuf.Timestamp time = 1; }
+message PerformanceWarning { string plan_id = 1; string reason = 2; }
+message DcpDeactivation    { string plan_id = 1; string reason = 2; }

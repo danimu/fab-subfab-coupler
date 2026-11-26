@@ -9,7 +9,7 @@ case "${1:-release}" in
   *) echo "usage: $0 [release|debug]" >&2; exit 2 ;;
 esac
 
-# No matter where setup.sh was called from, go to parent directory (/simulation)
+# No matter where setup.sh was called from, go to parent directory
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 # Tool availability check
@@ -37,6 +37,6 @@ cmake --build --preset "conan-$preset_suffix"
 ctest --preset "conan-$preset_suffix"
 
 # Python side of proto code generation
-simulation/generate_proto.sh
+scripts/generate_proto_py.sh
 
 echo "Setup finished ($build_type). Build output: build/$build_type/"

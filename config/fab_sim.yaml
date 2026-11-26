@@ -1,0 +1,47 @@
+# Tool simulator (EDA over gRPC). Run: python3 simulation/fab.py config/fab_sim.yaml
+# Unit suffixes are part of the key names. Every key is required.
+network:
+  host: 127.0.0.1
+  eda_port: 50051
+
+chambers: [PM1, PM2]
+
+recipes:                     # chamber recipes; a step with gas: true opens MFC1 at gas_flow_sccm
+  SIN_DEMO:
+    gas_flow_sccm: 450.0
+    steps:
+      - {name: STABILIZE, duration_s: 2.0, gas: false}
+      - {name: DEPOSIT,   duration_s: 5.0, gas: true}
+      - {name: PURGE,     duration_s: 2.0, gas: false}
+  NF3_CLEAN_DEMO:
+    gas_flow_sccm: 1200.0
+    steps:
+      - {name: PUMPDOWN, duration_s: 1.0, gas: false}
+      - {name: CLEAN,    duration_s: 4.0, gas: true}
+      - {name: PURGE,    duration_s: 2.0, gas: false}
+
+sequence:
+  seq_recipe: SEQ_SIN_DEMO   # job-level sequence recipe name reported in events
+  product_recipe: SIN_DEMO
+  clean_recipe: NF3_CLEAN_DEMO
+  clean_every_wafers: 2      # per chamber
+
+timing:
+  setup_s: 1.0
+  exchange_s: 1.5
+  jitter: 0.1                # relative step-duration jitter
+  seed: 1
+
+workload:
+  first_job_at_s: 8.0
+  job_every_s: 50.0
+  jobs: 0                    # 0 = forever
+  wafers_per_job: 4
+
+log:
+  level: info                # error | warning | info | debug
+  file: ""                   # empty = console only
+
+faults:                      # -1 = off
+  skip_seq_at_s: -1.0        # EDA: lose one report at this time
+  deactivate_at_s: -1.0      # EDA: deactivate the plans at this time

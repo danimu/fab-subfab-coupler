@@ -17,6 +17,8 @@ class CouplerRecipe(ConanFile):
     }
 
     def requirements(self):
+        self.requires("asio/1.36.0")
+        self.requires("fmt/12.2.0")
         self.requires("grpc/1.65.0")
         self.requires("yaml-cpp/0.8.0")
 

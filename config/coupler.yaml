@@ -1,0 +1,30 @@
+# Coupler. Run: build/.../coupler config/coupler.yaml
+# Unit suffixes are part of the key names. Every key is required.
+log:
+  level: info                # error | warning | info | debug
+  file: ""                   # empty = console only
+
+tool_feed:
+  eda:
+    enabled: true
+    target: 127.0.0.1:50051
+    chambers: [PM1, PM2]
+    jobs: true
+    trace: true
+    silence_ms: 3000
+    call_timeout_ms: 2000
+    retry_ms: 2000
+    ping_ms: 1000
+
+devices:
+  abatement:
+    enabled: true
+    host: 127.0.0.1
+    port: 5020
+    unit: 1
+    poll_ms: 200
+    connect_timeout_ms: 1000
+    request_timeout_ms: 500
+    reconnect_min_ms: 500
+    reconnect_max_ms: 4000
+    frozen_after_ms: 1000
