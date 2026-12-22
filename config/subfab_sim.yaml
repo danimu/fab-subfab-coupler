@@ -14,10 +14,8 @@ unit:
 scan:
   period_s: 0.1
   overrun_s: 0.5
-  overrun_trip: false
 
 watchdog_timeout_s: 2.0
-time_scale: 1.0              # divides every process duration, never protocol timings
 
 durations_s:
   start: 120.0
@@ -31,14 +29,12 @@ levels:
   SLEEP2: {fuel_slm: 2.0,  o2_slm: 4.0,  n2_slm: 10.0, water_lpm: 0.0,  burner_c: 300.0}
   STOP:   {fuel_slm: 0.0,  o2_slm: 0.0,  n2_slm: 0.0,  water_lpm: 0.0,  burner_c: 25.0}
 
-interlock:                   # link C: ready level to the fab simulator
+interlock:                   # interlock signal to the fab simulator: sequence number and ready byte
   enabled: false
   target_host: 127.0.0.1
   target_port: 7021
-  chambers: [PM1, PM2]
   period_s: 0.1
 
 log:
   level: info               # error | warning | info | debug
   file: ""                  # empty = console only
-  verbose_requests: false    # log every Modbus request, not only exceptions and non-heartbeat writes

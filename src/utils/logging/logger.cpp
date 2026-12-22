@@ -1,7 +1,7 @@
 
 #include "logger.h"
 
-namespace logging {
+namespace coupler::logging {
 
 Logger::Logger(LogService& service, std::string subcomponent)
     : service_(&service)
@@ -26,12 +26,12 @@ Logger::submit(Level level, std::string text, Metadata metadata) const
     if (!isEnabled(level)) {
         return;
     }
-    service_->push({std::chrono::system_clock::now(),
-                    level,
-                    service_->component(),
-                    subcomponent_,
-                    std::move(text),
-                    std::move(metadata)});
+    service_->push({.timestamp = std::chrono::system_clock::now(),
+                    .level = level,
+                    .component = service_->component(),
+                    .subcomponent = subcomponent_,
+                    .text = std::move(text),
+                    .metadata = std::move(metadata)});
 }
 
-}  // namespace logging
+}  // namespace coupler::logging

@@ -1,8 +1,9 @@
 #include "tool_events.h"
 
 #include <fmt/format.h>
-
 #include <ctime>
+
+namespace coupler::core {
 
 const char*
 name(Feed feed)
@@ -22,6 +23,8 @@ name(ToolEventKind kind)
             return "JOB_COMPLETED";
         case ToolEventKind::JobAborted:
             return "JOB_ABORTED";
+        case ToolEventKind::IdleExpected:
+            return "IDLE_EXPECTED";
     }
     return "?";
 }
@@ -32,10 +35,6 @@ name(ChamberEventKind kind)
     switch (kind) {
         case ChamberEventKind::ExecutionStarted:
             return "EXEC_STARTED";
-        case ChamberEventKind::StepStarted:
-            return "STEP_STARTED";
-        case ChamberEventKind::StepCompleted:
-            return "STEP_COMPLETED";
         case ChamberEventKind::ExecutionCompleted:
             return "EXEC_COMPLETED";
         case ChamberEventKind::ExecutionFailed:
@@ -62,8 +61,26 @@ name(FeedStatus status)
             return "RESYNCING";
         case FeedStatus::Down:
             return "DOWN";
-        case FeedStatus::Blocked:
-            return "BLOCKED";
+    }
+    return "?";
+}
+
+const char*
+name(AnomalyKind kind)
+{
+    switch (kind) {
+        case AnomalyKind::ExecutionStartedWhileExecuting:
+            return "EXEC_STARTED_WHILE_EXECUTING";
+        case AnomalyKind::ExecutionCompletedWhileNotExecuting:
+            return "EXEC_COMPLETED_WHILE_NOT_EXECUTING";
+        case AnomalyKind::ExecutionFailedWhileNotExecuting:
+            return "EXEC_FAILED_WHILE_NOT_EXECUTING";
+        case AnomalyKind::GasOnWhileGasOn:
+            return "GAS_ON_WHILE_GAS_ON";
+        case AnomalyKind::GasOffWhileGasOff:
+            return "GAS_OFF_WHILE_GAS_OFF";
+        case AnomalyKind::UnknownJobClosed:
+            return "UNKNOWN_JOB_CLOSED";
     }
     return "?";
 }
@@ -71,7 +88,7 @@ name(FeedStatus status)
 std::string
 formatTime(std::int64_t epochMs)
 {
-    const std::time_t seconds = static_cast<std::time_t>(epochMs / 1000);
+    const std::time_t seconds = (epochMs / 1000);
     std::tm utc{};
     gmtime_r(&seconds, &utc);
     return fmt::format(
@@ -81,13 +98,22 @@ formatTime(std::int64_t epochMs)
 std::string
 describe(const ToolEvent& event)
 {
-    std::string text = fmt::format("[{}] {} TOOL {:<14} job={} seq_recipe={} wafers={}",
-                                   name(event.feed),
-                                   formatTime(event.toolTimeMs),
-                                   name(event.kind),
-                                   event.jobId,
-                                   event.seqRecipe,
-                                   event.waferCount);
+    std::string text;
+    if (event.kind == ToolEventKind::IdleExpected) {
+        text = fmt::format("[{}] {} TOOL {:<14} expected_idle={:.1f}s",
+                           name(event.feed),
+                           formatTime(event.toolTimeMs),
+                           name(event.kind),
+                           static_cast<double>(event.expectedIdleMs) / 1000.0);
+    } else {
+        text = fmt::format("[{}] {} TOOL {:<14} job={} seq_recipe={} wafers={}",
+                           name(event.feed),
+                           formatTime(event.toolTimeMs),
+                           name(event.kind),
+                           event.jobId,
+                           event.seqRecipe,
+                           event.waferCount);
+    }
     if (event.seq) {
         text += fmt::format(" seq={}", event.seq);
     }
@@ -108,9 +134,6 @@ describe(const ChamberEvent& event)
         } else if (event.kind == ChamberEventKind::ExecutionStarted) {
             text += " (no job, no wafer: clean)";
         }
-        if (event.stepIndex) {
-            text += fmt::format(" step={}", event.stepIndex);
-        }
         if (!event.reason.empty()) {
             text += fmt::format(" reason={}", event.reason);
         }
@@ -124,26 +147,33 @@ describe(const ChamberEvent& event)
 std::string
 describe(const ToolSnapshot& snapshot)
 {
-    std::string text = fmt::format("[{}] {} SNAPSHOT{}{}, {} job(s) queued",
+    std::string text = fmt::format("[{}] {} SNAPSHOT, {} job(s) queued",
                                    name(snapshot.feed),
                                    formatTime(snapshot.toolTimeMs),
-                                   snapshot.controlState.empty() ? "" : " control=",
-                                   snapshot.controlState,
                                    snapshot.jobQueue.size());
     for (const auto& job : snapshot.jobQueue) {
         text += fmt::format("; job {} {} {} wafer(s) not started", job.jobId, job.seqRecipe, job.wafersNotStarted);
     }
     for (const auto& chamber : snapshot.chambers) {
-        text += fmt::format("; {} {} recipe={} job={} wafer={} step={} gas={} elapsed={:.1f}s since_clean={}",
+        text += fmt::format("; {} {} recipe={} job={} wafer={} gas={}",
                             chamber.chamber,
                             chamber.state,
                             chamber.recipeId,
                             chamber.jobId,
                             chamber.waferId,
-                            chamber.stepIndex,
-                            chamber.gasOn ? "on" : "off",
-                            chamber.stateElapsedS,
-                            chamber.wafersSinceClean);
+                            chamber.gasOn ? "on" : "off");
     }
     return text;
 }
+
+std::string
+describe(const Anomaly& anomaly)
+{
+    std::string text = fmt::format("{} {}", name(anomaly.kind), anomaly.subject);
+    if (anomaly.seq) {
+        text += fmt::format(" seq={}", anomaly.seq);
+    }
+    return text;
+}
+
+}  // namespace coupler::core

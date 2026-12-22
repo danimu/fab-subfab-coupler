@@ -1,6 +1,6 @@
 #include "logging/log_service.h"
 
-namespace logging {
+namespace coupler::logging {
 
 LogService::LogService(std::unique_ptr<Backend> backend, Component component, Level initialLevel)
     : component_(component)
@@ -61,4 +61,4 @@ LogService::runWriterThread()
     }
 }
 
-}  // namespace logging
+}  // namespace coupler::logging

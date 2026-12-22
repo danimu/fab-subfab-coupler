@@ -1,6 +1,6 @@
 #include "logging/message.h"
 
-namespace logging {
+namespace coupler::logging {
 
 const char*
 componentName(Component component)
@@ -40,4 +40,4 @@ levelName(Level level)
     return "INVALID";
 }
 
-}  // namespace logging
+}  // namespace coupler::logging

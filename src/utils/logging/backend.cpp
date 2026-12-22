@@ -1,11 +1,10 @@
 #include "logging/backend.h"
 
 #include <fmt/format.h>
-
 #include <ctime>
 #include <stdexcept>
 
-namespace logging {
+namespace coupler::logging {
 
 std::string
 formatLine(const Message& message)
@@ -26,8 +25,6 @@ formatLine(const Message& message)
         }
     }
 
-    // "Mon DD HH:MM:SS.uuuuuu Component     : LEVEL  : subcomponent : text key=value"
-    // The component column fits the longest name ("TestRunner"); a longer subcomponent just widens the line.
     std::string line = fmt::format("{}.{:06} {:<10}: {}: {:<10}: {}",
                                    dateAndTime,
                                    microseconds,
@@ -46,6 +43,7 @@ ConsoleBackend::write(const Message& message)
 {
     std::FILE* stream = message.level <= Level::Error ? stderr : stdout;
     fmt::print(stream, "{}\n", formatLine(message));
+    std::fflush(stream);
 }
 
 FileBackend::FileBackend(const std::string& path)
@@ -68,4 +66,4 @@ FileBackend::write(const Message& message)
     fmt::print(file_, "{}\n", formatLine(message));
 }
 
-}  // namespace logging
+}  // namespace coupler::logging

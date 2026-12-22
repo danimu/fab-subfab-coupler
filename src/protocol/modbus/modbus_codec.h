@@ -1,6 +1,3 @@
-// modbus_codec.h - pure Modbus TCP codec: building requests, parsing responses, classifying errors.
-// No sockets and no clock, so everything here is testable with plain byte arrays
-// (architecture §6 and §7.2).
 #pragma once
 
 #include <chrono>
@@ -12,27 +9,29 @@
 #include <variant>
 #include <vector>
 
-namespace modbus {
+namespace coupler::modbus {
 
-/// The three error classes of architecture §7.2.
 enum class ErrorClass {
-    Transport,  ///< timeout, connection lost: no usable answer
-    Protocol,   ///< the device answered with an exception, or broke the protocol
-    Semantic    ///< a well-formed answer whose content makes no sense (unknown state code, ...)
+    Transport,  // timeout, connection lost: no usable answer
+    Protocol,   // the device answered with an exception, or broke the protocol
+    Semantic,   // a well-formed answer whose content makes no sense (unknown state code, ...)
+    Busy        // client already waits on pending request
 };
 
 struct Error
 {
     ErrorClass kind = ErrorClass::Transport;
     std::string detail;
-    std::uint8_t exceptionCode = 0;  ///< Protocol: exception code of the reply, 0 if there was none
-    bool malformed = false;          ///< Protocol: the reply broke the protocol, so the byte stream is not trusted
-    std::string request;             ///< set by the client, e.g. "FC04 unit=1 addr=0 qty=28"
-    std::chrono::milliseconds elapsed{0};  ///< set by the client
+    std::uint8_t exceptionCode = 0;
+    bool malformed = false;  // the reply broke the protocol, so the byte stream is not trusted
+    std::string request;
+    std::chrono::milliseconds elapsed{0};
 };
 
 Error
 transportError(std::string detail);
+Error
+busyError(std::string detail);
 Error
 semanticError(std::string detail);
 Error
@@ -41,9 +40,9 @@ Error
 malformedError(std::string detail);
 
 struct Unit
-{};  ///< value of an operation that has no result but can fail
+{};
 
-/// A value or a classified error. (std::expected is C++23.)
+// std::expected is C++23.
 template<class T>
 class Outcome
 {
@@ -67,7 +66,7 @@ private:
     std::variant<T, Error> state_;
 };
 
-enum class Function : std::uint8_t { ReadHolding = 0x03, ReadInput = 0x04, WriteSingle = 0x06 };
+enum class FunctionCode : std::uint8_t { ReadHolding = 0x03, ReadInput = 0x04, WriteSingle = 0x06 };
 
 inline constexpr std::uint16_t MaxReadQuantity = 125;
 
@@ -76,32 +75,27 @@ exceptionName(std::uint8_t code);
 const char*
 errorClassName(ErrorClass kind);
 
-/// One line for the log: class, detail, exception name, request and elapsed time.
 std::string
 describe(const Error& error);
 
-// ---- requests
 std::vector<std::uint8_t>
-readRequestPdu(Function function, std::uint16_t address, std::uint16_t quantity);
+readRequestPdu(FunctionCode fc, std::uint16_t address, std::uint16_t quantity);
 std::vector<std::uint8_t>
 writeSingleRequestPdu(std::uint16_t address, std::uint16_t value);
 
-/// MBAP header + unit ID + PDU.
 std::vector<std::uint8_t>
 frameAdu(std::uint16_t transactionId, std::uint8_t unit, std::span<const std::uint8_t> pdu);
 
-// ---- responses (PDU only; the framer has already removed the MBAP header)
 Outcome<std::vector<std::uint16_t>>
-parseReadResponse(Function function, std::uint16_t quantity, std::span<const std::uint8_t> pdu);
+parseReadResponse(FunctionCode fc, std::uint16_t quantity, std::span<const std::uint8_t> pdu);
 
-/// The normal response to FC06 is an echo of the request.
 Outcome<Unit>
 parseWriteSingleResponse(std::span<const std::uint8_t> requestPdu, std::span<const std::uint8_t> pdu);
 
-// ---- register values: 32-bit values occupy two registers, low word first (Modbus guide §20.1)
+// 32-bit values occupy two registers, low word first.
 std::uint32_t
 u32At(std::span<const std::uint16_t> registers, std::size_t index);
 float
 f32At(std::span<const std::uint16_t> registers, std::size_t index);
 
-}  // namespace modbus
+}  // namespace coupler::modbus

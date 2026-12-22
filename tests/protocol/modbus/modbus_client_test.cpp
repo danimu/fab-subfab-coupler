@@ -1,12 +1,10 @@
-// The client against a scripted fake device on the loopback interface: no simulator needed.
 #include "modbus_client.h"
 
 #include <gtest/gtest.h>
-
 #include <functional>
 
 using asio::ip::tcp;
-using namespace modbus;
+using namespace coupler::modbus;
 using namespace std::chrono_literals;
 
 // ASSERT_* returns void, which a coroutine cannot do: fail the test and co_return instead.
@@ -18,7 +16,6 @@ using namespace std::chrono_literals;
 
 namespace {
 
-/// A fake device: accepts one connection, reads one request and lets the script answer it.
 struct FakeDevice
 {
     using Script = std::function<asio::awaitable<void>(tcp::socket&, std::vector<std::uint8_t> request)>;
@@ -38,8 +35,8 @@ struct FakeDevice
         std::vector<std::uint8_t> request(12);  // every request in these tests is a 12-byte ADU
         co_await asio::async_read(socket, asio::buffer(request), asio::use_awaitable);
         co_await script(socket, request);
-        asio::steady_timer hold(socket.get_executor(), 300ms);  // keep the socket open while the client reads
-        co_await hold.async_wait(asio::use_awaitable);
+        asio::steady_timer keepOpen(socket.get_executor(), 300ms);  // the client must still be able to read
+        co_await keepOpen.async_wait(asio::use_awaitable);
     }
 
     tcp::acceptor acceptor;
@@ -47,12 +44,11 @@ struct FakeDevice
 };
 
 std::vector<std::uint8_t>
-reply(std::uint16_t tid, std::uint8_t unit, std::vector<std::uint8_t> pdu)
+reply(std::uint16_t transactionId, std::uint8_t unit, std::vector<std::uint8_t> pdu)
 {
-    return frameAdu(tid, unit, pdu);
+    return frameAdu(transactionId, unit, pdu);
 }
 
-/// Runs `body` with a connected client and the fake device's script on one io_context.
 template<class Body>
 void
 run(FakeDevice::Script script, Body body, std::chrono::milliseconds requestTimeout = 300ms)
@@ -87,10 +83,10 @@ TEST(ModbusClient, ReadsRegistersFromAFragmentedReply)
 {
     run(
         [](tcp::socket& socket, std::vector<std::uint8_t> request) -> asio::awaitable<void> {
-            const std::uint16_t tid = static_cast<std::uint16_t>(request[0] << 8 | request[1]);
-            const auto adu = reply(tid, 1, {0x04, 0x04, 0x00, 0x01, 0x00, 0x02});
-            for (std::size_t i = 0; i < adu.size(); ++i) {  // one byte at a time
-                co_await asio::async_write(socket, asio::buffer(&adu[i], 1), asio::use_awaitable);
+            const std::uint16_t transactionId = static_cast<std::uint16_t>(request[0] << 8 | request[1]);
+            const auto adu = reply(transactionId, 1, {0x04, 0x04, 0x00, 0x01, 0x00, 0x02});
+            for (std::size_t byteIndex = 0; byteIndex < adu.size(); ++byteIndex) {
+                co_await asio::async_write(socket, asio::buffer(&adu[byteIndex], 1), asio::use_awaitable);
                 asio::steady_timer pause(socket.get_executor(), 5ms);
                 co_await pause.async_wait(asio::use_awaitable);
             }
@@ -107,10 +103,10 @@ TEST(ModbusClient, DiscardsAStaleReplyWithAnotherTransactionId)
 {
     run(
         [](tcp::socket& socket, std::vector<std::uint8_t> request) -> asio::awaitable<void> {
-            const std::uint16_t tid = static_cast<std::uint16_t>(request[0] << 8 | request[1]);
-            auto stale = reply(static_cast<std::uint16_t>(tid + 100), 1, {0x04, 0x02, 0x0F, 0x0F});
-            auto good = reply(tid, 1, {0x04, 0x02, 0x00, 0x2A});
-            stale.insert(stale.end(), good.begin(), good.end());  // both arrive in one segment
+            const std::uint16_t transactionId = static_cast<std::uint16_t>(request[0] << 8 | request[1]);
+            auto stale = reply(static_cast<std::uint16_t>(transactionId + 100), 1, {0x04, 0x02, 0x0F, 0x0F});
+            auto good = reply(transactionId, 1, {0x04, 0x02, 0x00, 0x2A});
+            stale.insert(stale.end(), good.begin(), good.end());
             co_await asio::async_write(socket, asio::buffer(stale), asio::use_awaitable);
         },
         [](Client& client) -> asio::awaitable<void> {
@@ -124,8 +120,9 @@ TEST(ModbusClient, ExceptionReplyKeepsTheConnection)
 {
     run(
         [](tcp::socket& socket, std::vector<std::uint8_t> request) -> asio::awaitable<void> {
-            const std::uint16_t tid = static_cast<std::uint16_t>(request[0] << 8 | request[1]);
-            co_await asio::async_write(socket, asio::buffer(reply(tid, 1, {0x84, 0x0B})), asio::use_awaitable);
+            const std::uint16_t transactionId = static_cast<std::uint16_t>(request[0] << 8 | request[1]);
+            co_await asio::async_write(
+                socket, asio::buffer(reply(transactionId, 1, {0x84, 0x0B})), asio::use_awaitable);
         },
         [](Client& client) -> asio::awaitable<void> {
             auto result = co_await client.readInputRegisters(1, 0, 28);
@@ -138,7 +135,7 @@ TEST(ModbusClient, ExceptionReplyKeepsTheConnection)
 
 TEST(ModbusClient, SilenceIsATimeoutAndClosesTheConnection)
 {
-    run([](tcp::socket&, std::vector<std::uint8_t>) -> asio::awaitable<void> { co_return; },  // never answers
+    run([](tcp::socket&, std::vector<std::uint8_t>) -> asio::awaitable<void> { co_return; },
         [](Client& client) -> asio::awaitable<void> {
             auto result = co_await client.readInputRegisters(1, 0, 28);
             CO_ASSERT(!result.ok());
@@ -154,7 +151,7 @@ TEST(ModbusClient, WriteIsAcceptedOnEcho)
 {
     run(
         [](tcp::socket& socket, std::vector<std::uint8_t> request) -> asio::awaitable<void> {
-            co_await asio::async_write(socket, asio::buffer(request), asio::use_awaitable);  // echo
+            co_await asio::async_write(socket, asio::buffer(request), asio::use_awaitable);
         },
         [](Client& client) -> asio::awaitable<void> {
             auto result = co_await client.writeSingleRegister(1, 100, 1);

@@ -1,12 +1,12 @@
 
 #pragma once
 
+#include "logging/message.h"
+
 #include <cstdio>
 #include <string>
 
-#include "logging/message.h"
-
-namespace logging {
+namespace coupler::logging {
 
 class Backend
 {
@@ -38,4 +38,4 @@ private:
     std::FILE* file_;
 };
 
-}  // namespace logging
+}  // namespace coupler::logging

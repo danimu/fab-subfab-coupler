@@ -1,5 +1,7 @@
 #pragma once
 
+#include "logging/backend.h"
+
 #include <atomic>
 #include <condition_variable>
 #include <deque>
@@ -7,16 +9,13 @@
 #include <mutex>
 #include <thread>
 
-#include "logging/backend.h"
-
-namespace logging {
+namespace coupler::logging {
 
 class LogService
 {
 public:
     LogService(std::unique_ptr<Backend> backend, Component component, Level initialLevel = Level::Info);
 
-    /// Drains the remaining messages, then joins the writer thread.
     ~LogService();
 
     LogService(const LogService&) = delete;
@@ -27,7 +26,6 @@ public:
     void setGlobalLevel(Level level);
     Level globalLevel() const;
 
-    /// Thread-safe. Called by the loggers of all threads.
     void push(Message message);
 
 private:
@@ -43,4 +41,4 @@ private:
     std::thread writerThread_;  // LAST: starts only after every other member is constructed
 };
 
-}  // namespace logging
+}  // namespace coupler::logging

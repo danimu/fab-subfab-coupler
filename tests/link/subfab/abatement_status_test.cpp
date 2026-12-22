@@ -1,11 +1,10 @@
 #include "abatement_status.h"
 
 #include <gtest/gtest.h>
-
 #include <vector>
 
-using namespace abatement;
-using namespace modbus;
+using namespace coupler::abatement;
+using namespace coupler::modbus;
 
 namespace {
 std::vector<std::uint16_t>
@@ -27,9 +26,9 @@ fullBlock()
 
 TEST(AbatementStatus, DecodesTheBlock)
 {
-    auto status = abatement::decodeStatus(fullBlock());
+    auto status = coupler::abatement::decodeStatus(fullBlock());
     ASSERT_TRUE(status.ok());
-    EXPECT_EQ(status.value().state, abatement::State::Full);
+    EXPECT_EQ(status.value().state, coupler::abatement::State::Full);
     EXPECT_TRUE(status.value().ready);
     EXPECT_TRUE(status.value().remoteEnabled);
     EXPECT_TRUE(status.value().controlHeld);
@@ -45,8 +44,8 @@ TEST(AbatementStatus, DecodesTheBlock)
 TEST(AbatementStatus, UnknownStateCodeIsSemantic)
 {
     auto registers = fullBlock();
-    registers[0] = 8;  // there is no state 8
-    auto status = abatement::decodeStatus(registers);
+    registers[0] = 8;
+    auto status = coupler::abatement::decodeStatus(registers);
     ASSERT_FALSE(status.ok());
     EXPECT_EQ(status.error().kind, ErrorClass::Semantic);
 }
@@ -54,7 +53,7 @@ TEST(AbatementStatus, UnknownStateCodeIsSemantic)
 TEST(AbatementStatus, WrongSizeIsSemantic)
 {
     std::vector<std::uint16_t> registers(27, 0);
-    auto status = abatement::decodeStatus(registers);
+    auto status = coupler::abatement::decodeStatus(registers);
     ASSERT_FALSE(status.ok());
     EXPECT_EQ(status.error().kind, ErrorClass::Semantic);
 }

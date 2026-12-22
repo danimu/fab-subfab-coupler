@@ -6,15 +6,13 @@ network:
 
 chambers: [PM1, PM2]
 
-recipes:                     # chamber recipes; a step with gas: true opens MFC1 at gas_flow_sccm
+recipes:                     # chamber recipes; a step with gas: true is a step with process gas
   SIN_DEMO:
-    gas_flow_sccm: 450.0
     steps:
       - {name: STABILIZE, duration_s: 2.0, gas: false}
       - {name: DEPOSIT,   duration_s: 5.0, gas: true}
       - {name: PURGE,     duration_s: 2.0, gas: false}
   NF3_CLEAN_DEMO:
-    gas_flow_sccm: 1200.0
     steps:
       - {name: PUMPDOWN, duration_s: 1.0, gas: false}
       - {name: CLEAN,    duration_s: 4.0, gas: true}
@@ -34,9 +32,15 @@ timing:
 
 workload:
   first_job_at_s: 8.0
-  job_every_s: 50.0
+  job_every_s: 70.0          # 70: about 37 s idle, SLEEP2 saves about 12 s per cycle; below about 55 almost nothing is saved (README)
   jobs: 0                    # 0 = forever
   wafers_per_job: 4
+
+interlock:
+  enabled: false
+  host: 127.0.0.1
+  port: 7021
+  timeout_s: 0.5
 
 log:
   level: info                # error | warning | info | debug
@@ -45,3 +49,8 @@ log:
 faults:                      # -1 = off
   skip_seq_at_s: -1.0        # EDA: lose one report at this time
   deactivate_at_s: -1.0      # EDA: deactivate the plans at this time
+  # The tool announces its expected idle time (vendor-specific, modeled on SEMI E167). This error is added
+  # to it from idle_hint_error_from_s on: positive = the hint is too long (the work starts early).
+  idle_hint_error_s: 0.0     # 0 = exact
+  idle_hint_error_from_s: 0.0
+  interlock_cut_at_s: -1.0

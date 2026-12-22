@@ -1,37 +1,52 @@
-Educational Use Only License
+Evaluation Use Only License
 
 Copyright (c) 2026 Daniel Müller. All rights reserved.
 
 In this license, "the copyright holder" means Daniel Müller.
 
-1. Permitted use
+1. Definitions
 
-   You may download, read, compile, run and modify this software (the
-   "Software") for your own personal learning and for teaching and study in
-   an educational setting. You may make the copies and modifications that are
-   necessary for this purpose.
+   "Evaluation" means assessing the Software in order to decide whether
+   it is suitable for a particular purpose: installing, building, running,
+   testing and, where necessary for the assessment, modifying it, and
+   discussing it within your organization. Evaluation ends once you decide
+   for or against the Software.
 
-2. Prohibited use
+2. Permitted use
+
+   You may use the Software for Evaluation, on your own or within your
+   organization, including on your employer's systems and with your
+   employer's personnel. You may make the copies and modifications that
+   are necessary for Evaluation.
+
+3. Prohibited use
 
    Without prior written permission of the copyright holder, you may not:
 
-   a) distribute, publish, sublicense, sell, rent or otherwise make the
+   a) continue to use the Software after your Evaluation has ended;
+
+   b) use the Software, or any modified version or part of it, as a basis
+      for your own or your organization's continued development, or
+      incorporate it into any product, service or internal tool
+      (i.e. no forking);
+
+   c) use the Software, or any part of it, for any commercial, proprietary
+      or production purpose, except as permitted in section 2;
+
+   d) distribute, publish, sublicense, sell, rent or otherwise make the
       Software, or any modified version or part of it, available to third
-      parties, in source or binary form;
+      parties, in source or binary form, except to persons within your
+      organization who take part in the Evaluation;
 
-   b) use the Software, or any part of it, for any commercial, proprietary or
-      production purpose, or incorporate it into any proprietary product or
-      service;
+   e) remove or alter this license or the copyright notice.
 
-   c) remove or alter this license or the copyright notice.
-
-3. Third-party components
+4. Third-party components
 
    The Software depends on third-party libraries (for example gRPC, protobuf,
    yaml-cpp, GoogleTest and others). These are not part of this license and
    remain under their own licenses.
 
-4. No warranty
+5. No warranty
 
    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
@@ -41,6 +56,8 @@ In this license, "the copyright holder" means Daniel Müller.
    OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
    SOFTWARE.
 
-5. Termination
+6. Termination
 
-   This license ends automatically if you violate any of its terms.
+   This license ends automatically if you violate any of its terms. The
+   right to use copies made during Evaluation ends with the Evaluation,
+   unless the copyright holder grants permission in writing.

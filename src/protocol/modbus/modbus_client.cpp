@@ -2,7 +2,7 @@
 
 #include <fmt/format.h>
 
-namespace modbus {
+namespace coupler::modbus {
 
 namespace {
 
@@ -14,20 +14,19 @@ using std::chrono::milliseconds;
 using std::chrono::steady_clock;
 
 const char*
-functionName(Function function)
+functionName(FunctionCode function)
 {
     switch (function) {
-        case Function::ReadHolding:
+        case FunctionCode::ReadHolding:
             return "FC03";
-        case Function::ReadInput:
+        case FunctionCode::ReadInput:
             return "FC04";
-        case Function::WriteSingle:
+        case FunctionCode::WriteSingle:
             return "FC06";
     }
     return "FC??";
 }
 
-/// Keeps `busy_` set for the duration of one request, also when the coroutine is cancelled.
 class BusyGuard
 {
 public:
@@ -56,7 +55,7 @@ Client::close() noexcept
 {
     asio::error_code ignored;
     socket_.close(ignored);
-    framer_.reset();  // never mix bytes of an old connection with a new one
+    framer_.reset();
 }
 
 asio::awaitable<Outcome<Unit>>
@@ -73,21 +72,21 @@ Client::connect()
     };
 
     asio::ip::tcp::resolver resolver(socket_.get_executor());
-    auto [resolve_ec, endpoints] = co_await resolver.async_resolve(
+    auto [resolveError, endpoints] = co_await resolver.async_resolve(
         config_.host, std::to_string(config_.port), as_tuple(cancel_after(config_.connectTimeout, use_awaitable)));
-    if (resolve_ec) {
-        co_return fail("resolve: " + resolve_ec.message());
+    if (resolveError) {
+        co_return fail("resolve: " + resolveError.message());
     }
 
-    auto [connect_ec, endpoint] =
+    auto [connectError, endpoint] =
         co_await asio::async_connect(socket_, endpoints, as_tuple(cancel_after(config_.connectTimeout, use_awaitable)));
-    if (connect_ec) {
-        co_return fail(connect_ec == asio::error::operation_aborted ? "connect timeout" : connect_ec.message());
+    if (connectError) {
+        co_return fail(connectError == asio::error::operation_aborted ? "connect timeout" : connectError.message());
     }
 
     asio::error_code ignored;
-    socket_.set_option(asio::ip::tcp::no_delay(true), ignored);        // no send delay
-    socket_.set_option(asio::socket_base::keep_alive(true), ignored);  // detect dead peers
+    socket_.set_option(asio::ip::tcp::no_delay(true), ignored);
+    socket_.set_option(asio::socket_base::keep_alive(true), ignored);
     co_return Unit{};
 }
 
@@ -95,33 +94,33 @@ asio::awaitable<Outcome<std::vector<std::uint8_t>>>
 Client::transact(std::uint8_t unit, const std::vector<std::uint8_t>& requestPdu, const std::string& what)
 {
     const auto started = steady_clock::now();
-    const auto describeRequest = [&] { return fmt::format("{} unit={}", what, unit); };
+    const auto describeRequest = [&unit, &what] { return fmt::format("{} unit={}", what, unit); };
     const auto finish = [&](Error error) -> Outcome<std::vector<std::uint8_t>> {
         error.request = describeRequest();
         error.elapsed = duration_cast<milliseconds>(steady_clock::now() - started);
         if (error.kind == ErrorClass::Transport || error.malformed) {
-            close();  // the stream may be mid-frame
+            close();
         }
         return error;
     };
 
     if (busy_) {
-        co_return finish(transportError("another request is in flight"));
+        co_return finish(busyError("another request is in flight"));
     }
     if (!connected()) {
         co_return finish(transportError("not connected"));
     }
     BusyGuard guard(busy_);
 
-    const std::uint16_t tid = ++nextTransactionId_;  // wraps 65535 -> 0
-    const auto adu = frameAdu(tid, unit, requestPdu);
+    const std::uint16_t transactionId = ++nextTransactionId_;
+    const auto adu = frameAdu(transactionId, unit, requestPdu);
     const auto deadline = steady_clock::now() + config_.requestTimeout;
 
-    auto [write_ec, written] = co_await asio::async_write(
+    auto [writeError, written] = co_await asio::async_write(
         socket_, asio::buffer(adu), as_tuple(cancel_after(config_.requestTimeout, use_awaitable)));
-    if (write_ec) {
+    if (writeError) {
         co_return finish(transportError(
-            write_ec == asio::error::operation_aborted ? "send timeout" : "send failed: " + write_ec.message()));
+            writeError == asio::error::operation_aborted ? "send timeout" : "send failed: " + writeError.message()));
     }
 
     for (;;) {
@@ -135,32 +134,31 @@ Client::transact(std::uint8_t unit, const std::vector<std::uint8_t>& requestPdu,
                     co_return finish(transportError("response timeout"));
                 }
                 auto space = framer_.compact();
-                auto [read_ec, n] = co_await socket_.async_read_some(asio::buffer(space.data(), space.size()),
-                                                                     as_tuple(cancel_after(remaining, use_awaitable)));
-                if (read_ec) {
-                    co_return finish(transportError(read_ec == asio::error::operation_aborted ? "response timeout"
-                                                    : read_ec == asio::error::eof
+                auto [readError, bytesRead] = co_await socket_.async_read_some(
+                    asio::buffer(space.data(), space.size()), as_tuple(cancel_after(remaining, use_awaitable)));
+                if (readError) {
+                    co_return finish(transportError(readError == asio::error::operation_aborted ? "response timeout"
+                                                    : readError == asio::error::eof
                                                         ? "connection closed by the device"
-                                                        : "receive failed: " + read_ec.message()));
+                                                        : "receive failed: " + readError.message()));
                 }
-                framer_.commit(n);
+                framer_.commit(bytesRead);
                 continue;
             }
             case FrameStatus::Complete:
-                if (frame.transactionId != tid) {
-                    continue;  // late reply to an older request (one that timed out): discard, keep reading
+                if (frame.transactionId != transactionId) {
+                    continue;  // late reply to an older request that timed out
                 }
                 if (frame.unitId != unit) {
                     co_return finish(malformedError(fmt::format("reply from unit {}", frame.unitId)));
                 }
-                co_return std::vector<std::uint8_t>(frame.pdu.begin(),
-                                                    frame.pdu.end());  // copy: the view dies at the next read
+                co_return std::vector<std::uint8_t>(frame.pdu.begin(), frame.pdu.end());
         }
     }
 }
 
 asio::awaitable<Outcome<std::vector<std::uint16_t>>>
-Client::readRegisters(Function function, std::uint8_t unit, std::uint16_t address, std::uint16_t quantity)
+Client::readRegisters(FunctionCode function, std::uint8_t unit, std::uint16_t address, std::uint16_t quantity)
 {
     const std::string what = fmt::format("{} addr={} qty={}", functionName(function), address, quantity);
     if (quantity == 0 || quantity > MaxReadQuantity) {
@@ -187,13 +185,13 @@ Client::readRegisters(Function function, std::uint8_t unit, std::uint16_t addres
 asio::awaitable<Outcome<std::vector<std::uint16_t>>>
 Client::readInputRegisters(std::uint8_t unit, std::uint16_t address, std::uint16_t quantity)
 {
-    co_return co_await readRegisters(Function::ReadInput, unit, address, quantity);
+    co_return co_await readRegisters(FunctionCode::ReadInput, unit, address, quantity);
 }
 
 asio::awaitable<Outcome<std::vector<std::uint16_t>>>
 Client::readHoldingRegisters(std::uint8_t unit, std::uint16_t address, std::uint16_t quantity)
 {
-    co_return co_await readRegisters(Function::ReadHolding, unit, address, quantity);
+    co_return co_await readRegisters(FunctionCode::ReadHolding, unit, address, quantity);
 }
 
 asio::awaitable<Outcome<Unit>>
@@ -217,4 +215,4 @@ Client::writeSingleRegister(std::uint8_t unit, std::uint16_t address, std::uint1
     co_return result;
 }
 
-}  // namespace modbus
+}  // namespace coupler::modbus

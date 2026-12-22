@@ -1,36 +1,29 @@
 #include "abatement_poller.h"
 
-#include <algorithm>
-
-namespace abatement {
+namespace coupler::abatement {
 
 using std::chrono::steady_clock;
 
-PollerConfig
-makePollerConfig(const config::AbatementSettings& settings)
+namespace {
+
+modbus::ClientConfig
+makeClientConfig(const config::AbatementSettings& settings)
 {
-    PollerConfig pollerConfig;
-    pollerConfig.connection.host = settings.host;
-    pollerConfig.connection.port = settings.port;
-    pollerConfig.connection.connectTimeout = settings.connectTimeout;
-    pollerConfig.connection.requestTimeout = settings.requestTimeout;
-    pollerConfig.unit = settings.unit;
-    pollerConfig.pollPeriod = settings.pollPeriod;
-    pollerConfig.reconnectMin = settings.reconnectMin;
-    pollerConfig.reconnectMax = settings.reconnectMax;
-    pollerConfig.frozenAfter = settings.frozenAfter;
-    return pollerConfig;
+    modbus::ClientConfig clientConfig;
+    clientConfig.host = settings.host;
+    clientConfig.port = settings.port;
+    clientConfig.connectTimeout = settings.timeout;
+    clientConfig.requestTimeout = settings.timeout;
+    return clientConfig;
 }
 
-Poller::Poller(asio::any_io_executor executor, const config::AbatementSettings& settings, logging::Logger log)
-    : Poller(std::move(executor), makePollerConfig(settings), std::move(log))
-{}
+}  // namespace
 
-Poller::Poller(asio::any_io_executor executor, PollerConfig config, logging::Logger log)
+Poller::Poller(asio::any_io_executor executor, const config::AbatementSettings& settings, logging::Logger log)
     : executor_(executor)
-    , config_(std::move(config))
+    , settings_(settings)
     , log_(std::move(log))
-    , client_(executor, config_.connection)
+    , client_(executor, makeClientConfig(settings))
 {}
 
 asio::awaitable<void>
@@ -40,32 +33,79 @@ Poller::wait(std::chrono::milliseconds duration)
     co_await timer.async_wait(asio::use_awaitable);
 }
 
+void
+Poller::setControlCycle(ControlCycle cycle,
+                        std::function<void(const WriteAction& action, WriteFailure, core::SteadyTime)> onWriteError,
+                        std::function<void()> onReadError,
+                        std::function<void()> onLinkOk)
+{
+    controlCycle_ = std::move(cycle);
+    onWriteError_ = std::move(onWriteError);
+    onReadError_ = std::move(onReadError);
+    onLinkOk_ = std::move(onLinkOk);
+}
+
+asio::awaitable<bool>
+Poller::releaseClaim()
+{
+    if (!client_.connected()) {
+        co_return true;
+    }
+    auto written = co_await client_.writeSingleRegister(settings_.unit, ControlClaimAddress, 0);
+    if (written) {
+        log_.info("control released: claim = 0");
+        co_return true;
+    }
+    log_.warning("releasing control failed: {}", modbus::describe(written.error()));
+    co_return false;
+}
+
+asio::awaitable<void>
+Poller::execute(const WriteAction& action)
+{
+    if (stopping_) {
+        co_return;
+    }
+    auto written = co_await client_.writeSingleRegister(settings_.unit, action.address(), action.value);
+    if (written) {
+        log_.debug("wrote {}", describe(action));
+    } else {
+        const auto failure =
+            written.error().kind == modbus::ErrorClass::Protocol ? WriteFailure::Refused : WriteFailure::Transport;
+        const bool expected = (failure == WriteFailure::Refused) && (action.kind == WriteAction::Kind::Claim);
+        log_.log(expected ? logging::Level::Debug : logging::Level::Warning,
+                 "write {} failed: {}",
+                 describe(action),
+                 modbus::describe(written.error()));
+        if (onWriteError_) {
+            onWriteError_(action, failure, steady_clock::now());
+        }
+    }
+}
+
 asio::awaitable<void>
 Poller::run()
 {
-    auto backoff = config_.reconnectMin;
     auto nextPoll = steady_clock::now();
 
-    for (;;) {
+    while (!stopping_) {
         if (!client_.connected()) {
             auto connected = co_await client_.connect();
             if (!connected) {
                 onError(connected.error());
-                co_await wait(backoff);
-                backoff = std::min(backoff * 2, config_.reconnectMax);
+                co_await wait(settings_.reconnect);
                 continue;
             }
-            backoff = config_.reconnectMin;
-            // during an outage every retry connects before it fails again: keep that out of the info log
+            // During an outage every retry connects before it fails again.
             log_.log(errorReported_ ? logging::Level::Debug : logging::Level::Info,
                      "connected to {}:{}",
-                     config_.connection.host,
-                     config_.connection.port);
-            last_.reset();  // after a reconnect, report the first status in full
+                     settings_.host,
+                     settings_.port);
+            lastStatus_.reset();
             nextPoll = steady_clock::now();
         }
 
-        auto registers = co_await client_.readInputRegisters(config_.unit, StatusAddress, StatusSize);
+        auto registers = co_await client_.readInputRegisters(settings_.unit, StatusAddress, StatusSize);
         if (registers) {
             auto status = decodeStatus(registers.value());
             if (status) {
@@ -75,6 +115,11 @@ Poller::run()
                 errorReported_ = false;
                 failedAttempts_ = 0;
                 onStatus(status.value(), steady_clock::now());
+                if (controlCycle_ && !stopping_) {
+                    for (const auto& action : controlCycle_(status.value(), steady_clock::now())) {
+                        co_await execute(action);
+                    }
+                }
             } else {
                 onError(status.error());
             }
@@ -82,11 +127,15 @@ Poller::run()
             onError(registers.error());
         }
 
-        // fixed-rate schedule: a slow reply shortens the next wait instead of shifting every later poll
-        nextPoll += config_.pollPeriod;
+        if (!errorReported_ && onLinkOk_) {
+            onLinkOk_();
+        }
+
+        // Fixed-rate schedule: a slow reply shortens the next wait instead of shifting every later poll.
+        nextPoll += settings_.pollPeriod;
         const auto now = steady_clock::now();
         if (nextPoll < now) {
-            nextPoll = now;  // fell behind (for example after a timeout): do not fire a burst of catch-up polls
+            nextPoll = now;  // no burst of catch-up polls after a timeout
         }
         asio::steady_timer timer(executor_, nextPoll);
         co_await timer.async_wait(asio::use_awaitable);
@@ -96,37 +145,24 @@ Poller::run()
 void
 Poller::onStatus(const Status& status, steady_clock::time_point now)
 {
-    const bool first = !last_.has_value();
-    const bool changed = first || status.state != last_->state || status.target != last_->target
-                         || status.controlOwner != last_->controlOwner || status.ready != last_->ready
-                         || status.watchdogTripped != last_->watchdogTripped || status.scanOverrun != last_->scanOverrun
-                         || status.faultCode != last_->faultCode;
+    const bool isFirstStatus = !lastStatus_.has_value();
+    const bool statusChanged =
+        isFirstStatus || status.state != lastStatus_->state || status.target != lastStatus_->target
+        || status.controlOwner != lastStatus_->controlOwner || status.ready != lastStatus_->ready
+        || status.watchdogTripped != lastStatus_->watchdogTripped || status.scanOverrun != lastStatus_->scanOverrun
+        || status.faultCode != lastStatus_->faultCode;
 
-    if (first || status.scanCounter != last_->scanCounter) {
-        scanChangedAt_ = now;
-        if (frozenReported_) {
-            log_.info("scan_counter is changing again: controller is running");
-            frozenReported_ = false;
-        }
-    } else if (!frozenReported_ && now - scanChangedAt_ >= config_.frozenAfter) {
-        // Modbus answers, but the controller does not scan: only the scan counter reveals it (§6)
-        log_.warning("scan_counter stuck at {} for {} ms: device controller frozen?",
-                     status.scanCounter,
-                     std::chrono::duration_cast<std::chrono::milliseconds>(now - scanChangedAt_).count());
-        frozenReported_ = true;
-    }
-
-    if (changed) {
-        if (status.uptimeS < (last_ ? last_->uptimeS : 0)) {
+    if (statusChanged) {
+        if (status.uptimeS < (lastStatus_ ? lastStatus_->uptimeS : 0)) {
             log_.warning("uptime went backwards: the unit restarted, its totalizers were reset");
         }
         log_.info("status: {}", summary(status));
-        lastReport_ = now;
-    } else if (now - lastReport_ >= config_.reportEvery) {
+        lastReportAt_ = now;
+    } else if (now - lastReportAt_ >= ReportEvery) {
         log_.info("status: {}", summary(status));
-        lastReport_ = now;
+        lastReportAt_ = now;
     }
-    last_ = status;
+    lastStatus_ = status;
 }
 
 void
@@ -135,8 +171,11 @@ Poller::onError(const modbus::Error& error)
     ++failedAttempts_;
     if (!errorReported_) {
         log_.warning("{}", modbus::describe(error));
-        errorReported_ = true;  // a streak is logged once; the first good status ends it
+        errorReported_ = true;
+    }
+    if (onReadError_) {
+        onReadError_();
     }
 }
 
-}  // namespace abatement
+}  // namespace coupler::abatement

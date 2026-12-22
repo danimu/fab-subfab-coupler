@@ -9,12 +9,10 @@ tool_feed:
     enabled: true
     target: 127.0.0.1:50051
     chambers: [PM1, PM2]
-    jobs: true
-    trace: true
+    idle_hint: true           # subscribe to the tool's expected idle time (a vendor-specific event, modeled on SEMI E167)
     silence_ms: 3000
     call_timeout_ms: 2000
     retry_ms: 2000
-    ping_ms: 1000
 
 devices:
   abatement:
@@ -23,8 +21,38 @@ devices:
     port: 5020
     unit: 1
     poll_ms: 200
-    connect_timeout_ms: 1000
-    request_timeout_ms: 500
-    reconnect_min_ms: 500
-    reconnect_max_ms: 4000
+    timeout_ms: 1000          # connect and request
+    reconnect_ms: 1000
     frozen_after_ms: 1000
+    # Control stage: claim, heartbeat, level commands. enabled: false = observe only.
+    control:
+      enabled: true
+      client_id: 7              # written to control_claim; the lease is bound to the connection
+      heartbeat_ms: 500         # at least poll_ms; the device watchdog (2 s) must see it change
+      margin_ms: 3000           # safety margin added to a level's recovery time
+      hold_ms: 15000            # post-purge hold: no sleep this soon after the last gas off
+      verify_timeout_ms: 10000  # a commanded level must be read back within this time
+      error_streak_limit: 3
+      claim_retry_ms: 2000
+      # bounded: sleep only as deep as the known gap allows. Without a trusted idle hint the only known
+      #          gap is lead_time_ms, so the unit stays at FULL until a hint is trusted.
+      # deep:    without a trusted hint, sleep at SLEEP1 after the hold (the M1 rule); a new job may have to wait.
+      idle_policy: bounded
+      # Timing as the coupler assumes it: must match durations_s of the unit simulator. These are the values
+      # of subfab_sim_demo.yaml (used by scripts/demo.sh); subfab_sim.yaml (realistic) is 5000/12000 and 8000/30000.
+      sleep1: {ramp_down_ms: 2000, recovery_ms: 2000}    # FULL_SLEEP1 / SLEEP1_FULL
+      sleep2: {ramp_down_ms: 3000, recovery_ms: 4000}    # FULL_SLEEP2 / SLEEP2_FULL
+      # The tool's expected idle time is an ASSUMED input: the showcase lets the tool publish it as a
+      # vendor-specific EDA parameter, modeled on SEMI E167 (host -> tool); no standard maps E167 into EDA.
+      # The coupler does not believe it blindly: each hint is checked against the real idle time (shadow
+      # mode), and it is trusted only after trust_after hints in a row that did not start the work early.
+      # One early start (by more than tolerance_ms) ends the trust at once.
+      idle_hint:
+        trust_after: 2
+        tolerance_ms: 2000      # an early start by less than this is no violation; the plan subtracts it
+      # Lower bound for the time from "work starts" to "gas flows": the shortest pre-gas time of the tool's
+      # recipes (fab_sim.yaml: PUMPDOWN, 1000 ms), shortened by the variation of the step times. Without a
+      # trusted idle hint this is the only known gap.
+      lead_time_ms: 900
+      # Consumption at FULL per minute: baseline of the savings figure; must match subfab_sim.yaml levels.FULL.
+      full_rate: {fuel_slm: 18.0, o2_slm: 36.0, n2_slm: 20.0, water_lpm: 10.0}

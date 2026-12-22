@@ -6,3 +6,5 @@ pre-commit==4.7.0
 protobuf==5.27.0
 PyYAML==6.0.3
 clang-format==21.1.1
+matplotlib==3.11.2
+pytest==9.2.0

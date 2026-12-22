@@ -3,34 +3,32 @@
 
 #include <cstring>
 
+namespace coupler::modbus {
 FrameStatus
-MbapFramer::next(MbapFrame& out) noexcept
+MbapFramer::next(MbapFrame& frame) noexcept
 {
     const std::size_t available = end_ - begin_;
     if (available < HeaderSize) {
         return FrameStatus::NeedMore;
     }
 
-    const std::uint8_t* bufferPtr = buffer_.data() + begin_;
-    const std::uint16_t protocolId = be16(bufferPtr + 2);
-    const std::uint16_t length = be16(bufferPtr + 4);  ///< length field
+    const std::uint8_t* frameStart = buffer_.data() + begin_;
+    const std::uint16_t protocolId = be16(frameStart + 2);
+    const std::uint16_t length = be16(frameStart + 4);
     if (protocolId != 0 || length < 2 || length > 254) {
         return FrameStatus::Malformed;
     }
 
-    const std::size_t total = 6u + length;
-    if (available < total) {
+    const std::size_t totalSize = 6u + length;
+    if (available < totalSize) {
         return FrameStatus::NeedMore;
     }
 
-    out = MbapFrame{be16(bufferPtr), bufferPtr[6], {bufferPtr + HeaderSize, length - 1u}};
-    begin_ += total;
+    frame = MbapFrame{be16(frameStart), frameStart[6], {frameStart + HeaderSize, length - 1u}};
+    begin_ += totalSize;
     return FrameStatus::Complete;
 }
 
-/**
- * @return view of the free part of the framer's buffer
- */
 std::span<std::uint8_t>
 MbapFramer::compact() noexcept
 {
@@ -42,3 +40,5 @@ MbapFramer::compact() noexcept
 
     return {buffer_.data() + end_, buffer_.size() - end_};
 }
+
+}  // namespace coupler::modbus

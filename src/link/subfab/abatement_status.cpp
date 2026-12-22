@@ -2,11 +2,10 @@
 
 #include <fmt/format.h>
 
-namespace abatement {
+namespace coupler::abatement {
 
 namespace {
 
-// register indices inside the status block
 namespace reg {
 enum : std::size_t {
     State = 0,
@@ -17,8 +16,8 @@ enum : std::size_t {
     Owner = 5,
     FaultCode = 6,
     ScanCounter = 7,
-    Fuel = 8,        // five float32 values: fuel, O2, N2, water, burner
-    FuelTotal = 18,  // four uint32 totalizers, then uptime
+    Fuel = 8,        // 5 x float32
+    FuelTotal = 18,  // 5 x uint32
 };
 }  // namespace reg
 
@@ -38,8 +37,8 @@ std::string
 rawRegisters(std::span<const std::uint16_t> registers)
 {
     std::string text;
-    for (std::size_t i = 0; i < registers.size(); ++i) {
-        text += fmt::format("{}{}", i == 0 ? "" : " ", registers[i]);
+    for (std::size_t index = 0; index < registers.size(); ++index) {
+        text += fmt::format("{}{}", index == 0 ? "" : " ", registers[index]);
     }
     return text;
 }
@@ -111,19 +110,18 @@ decodeStatus(std::span<const std::uint16_t> registers)
     status.state = *state;
     status.target = *target;
     status.transitionRemainingS = registers[reg::Remaining] / 10.0;
-    status.heartbeatEcho = registers[reg::HeartbeatEcho];
     status.controlOwner = registers[reg::Owner];
     status.faultCode = registers[reg::FaultCode];
     status.scanCounter = registers[reg::ScanCounter];
 
-    const std::uint16_t bits = registers[reg::Bits];
-    status.ready = bits & bit::Ready;
-    status.fault = bits & bit::Fault;
-    status.remoteEnabled = bits & bit::Remote;
-    status.watchdogTripped = bits & bit::Watchdog;
-    status.controlHeld = bits & bit::Control;
-    status.inTransition = bits & bit::Transition;
-    status.scanOverrun = bits & bit::ScanOverrun;
+    const std::uint16_t statusBits = registers[reg::Bits];
+    status.ready = statusBits & bit::Ready;
+    status.fault = statusBits & bit::Fault;
+    status.remoteEnabled = statusBits & bit::Remote;
+    status.watchdogTripped = statusBits & bit::Watchdog;
+    status.controlHeld = statusBits & bit::Control;
+    status.inTransition = statusBits & bit::Transition;
+    status.scanOverrun = statusBits & bit::ScanOverrun;
 
     status.fuelSlm = modbus::f32At(registers, reg::Fuel);
     status.o2Slm = modbus::f32At(registers, reg::Fuel + 2);
@@ -155,4 +153,4 @@ summary(const Status& status)
         status.uptimeS);
 }
 
-}  // namespace abatement
+}  // namespace coupler::abatement
